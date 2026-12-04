@@ -48,7 +48,7 @@
 #define MOV_R32_IMM32_OPCODE 0xB8
 #define MODRM_REG_EAX_EDX 0xC2
 
-#define MODRM_SRC_TO_DISP32(modrm) (( modrm & 0x38) | 0x05 )
+#define MODRM_SRC_TO_DISP32(modrm) ((((modrm) & 0x38)) | 0x05 )
 
 const BYTE NOP_1[] = {0x90};
 const BYTE NOP_2[] = {0x66,0x90};
@@ -98,6 +98,12 @@ inline int mov_src_operand_offset(BYTE * instr)
 inline bool is_addsd_abs32(const BYTE * instr)
 {
 	return instr[0] == 0xF2 && instr[1] == 0x0F && instr[2] == 0x58 && (instr[3] & 0xC7) == 0x05;
+}
+
+// ADDSD xmm, qword ptr [ebx+disp32]  =  F2 0F 58 /r  with ModRM mod=10, rm=011 (position-independent code, ebx = GOT base)
+inline bool is_addsd_ebx_disp32(const BYTE * instr)
+{
+	return instr[0] == 0xF2 && instr[1] == 0x0F && instr[2] == 0x58 && (instr[3] & 0xC7) == 0x83;
 }
 
 #endif

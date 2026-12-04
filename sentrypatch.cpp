@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cmath>
+#include <stdint.h>
 #include "memutils.h"
 #include "sentrypatch.h"
 #include "patchexceptions.h"
@@ -30,6 +31,29 @@ double ComputeSentryThinkDelay(float tickInterval)
 	return ticks * (double)tickInterval;
 }
 
+// The current build is position independent: a function that needs globals starts with
+//   call __x86.get_pc_thunk.bx ; add ebx, imm32      (e8 rel32 ; 81 c3 imm32)
+// where the thunk is 'mov ebx,[esp] ; ret' (8b 1c 24 c3) and returns the address of the 'add'. So ebx = (address of the add) + imm32.
+static bool ResolvePicBase(const BYTE * fn, uintptr_t & ebx)
+{
+	for(int i = 0; i < 0x20; i++)
+	{
+		if(fn[i] != 0xE8 || fn[i + 5] != 0x81 || fn[i + 6] != 0xC3) continue;
+
+		int32_t rel;
+		memcpy(&rel, fn + i + 1, sizeof(rel));
+		const BYTE * thunk = fn + i + 5 + rel;
+		static const BYTE kThunkBx[4] = { 0x8B, 0x1C, 0x24, 0xC3 };
+		if(memcmp(thunk, kThunkBx, sizeof(kThunkBx)) != 0) continue;
+
+		int32_t imm;
+		memcpy(&imm, fn + i + 7, sizeof(imm));
+		ebx = (uintptr_t)(fn + i + 5) + (uintptr_t)(intptr_t)imm;
+		return true;
+	}
+	return false;
+}
+
 SentryThinkDelayPatch::SentryThinkDelayPatch(IServerGameDLL * gamedll, float tickInterval)
 	: m_pPatch(NULL)
 {
@@ -48,7 +72,8 @@ SentryThinkDelayPatch::SentryThinkDelayPatch(IServerGameDLL * gamedll, float tic
 	}
 
 	BYTE * pTarget = pFunction + funcOffset;
-	if(!is_addsd_abs32(pTarget))
+	uintptr_t picBase = 0;
+	if(!is_addsd_ebx_disp32(pTarget) || !ResolvePicBase(pFunction, picBase))
 	{
 		char found[ADDSD_ABS32_INSTR_LEN * 3 + 1];
 		size_t used = 0;
@@ -56,16 +81,16 @@ SentryThinkDelayPatch::SentryThinkDelayPatch(IServerGameDLL * gamedll, float tic
 		for(int i = 0; i < ADDSD_ABS32_INSTR_LEN; i++)
 			used += snprintf(found + used, sizeof(found) - used, "%s%02x", i ? " " : "", pTarget[i]);
 		throw PatchException::Format(
-			"SentryThink delay: unexpected instruction at SentryThink+0x%x (function at %p, target %p). "
-			"Expected 'addsd xmm, [abs32]' (f2 0f 58 05 ...) but found bytes: %s. "
+			"SentryThink delay: unexpected code at SentryThink+0x%x (function at %p, target %p). "
+			"Expected 'addsd xmm, [ebx+disp32]' (f2 0f 58 83 ...) after a 'call get_pc_thunk.bx ; add ebx, imm32' prologue but found bytes: %s. "
 			"The game binary was probably updated; re-derive LIN_SentryThink_DelayOffset in sigs.h.",
 			funcOffset, pFunction, pTarget, found);
 	}
 
 	// The instruction must be adding the 0.05s think delay. If the constant is anything else, this is the wrong instruction.
-	const BYTE * pOperand = pTarget + ADDSD_ABS32_OPERAND_OFFSET;
-	const double * pOrigConst;
-	memcpy(&pOrigConst, pOperand, sizeof(pOrigConst));
+	int32_t disp;
+	memcpy(&disp, pTarget + ADDSD_ABS32_OPERAND_OFFSET, sizeof(disp));
+	const double * pOrigConst = (const double *)(picBase + (uintptr_t)(intptr_t)disp);
 	double origConst;
 	memcpy(&origConst, pOrigConst, sizeof(origConst));
 	if(fabs(origConst - 0.05) > 1e-9)
@@ -79,8 +104,10 @@ SentryThinkDelayPatch::SentryThinkDelayPatch(IServerGameDLL * gamedll, float tic
 	g_SentryThinkDelay = ComputeSentryThinkDelay(tickInterval);
 	DevMsg("SentryThink think delay: 0.05s -> %.6fs (tick interval %.6f)\n", g_SentryThinkDelay, tickInterval);
 
+	// Rewrite 'addsd xmm, [ebx+disp32]' as 'addsd xmm, [abs32]': same length and destination register, ModRM mod=00 rm=101.
 	BYTE instr_buf[ADDSD_ABS32_INSTR_LEN];
 	memcpy(instr_buf, pTarget, ADDSD_ABS32_INSTR_LEN);
+	instr_buf[3] = (BYTE)MODRM_SRC_TO_DISP32(pTarget[3]);
 	const double * pNewConst = &g_SentryThinkDelay;
 	memcpy(instr_buf + ADDSD_ABS32_OPERAND_OFFSET, &pNewConst, sizeof(pNewConst));
 	m_pPatch = new BasicStaticBinPatch<ADDSD_ABS32_INSTR_LEN>(pTarget, instr_buf);

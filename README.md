@@ -4,7 +4,7 @@
 
 Enables the "-tickrate" switch to be used from the command line to set the game's tickrate.
 
-Status (Linux only; checked against TF2 build 11138802):
+Status (Linux only; offsets re-derived by hand for the position-independent TF2 server build that followed 11138802 — put the exact PatchVersion here once confirmed; the patch code still accepts the offsets/bytes recorded in `sigs.h` only):
 
 - **Use `-tickrate N`**, ideally a multiple of 200/3 (for example 200). Two fixes are on by default.
 - **Sentry fire rate.** `SentryThink` re-arms itself every 0.05s, which Source rounds to a number of ticks that changes with tickrate (and wrangled sentries sit right on a rounding edge). The patch makes the delay a whole number of ticks equal to vanilla's 45ms, so sentries and the Wrangler fire at the vanilla rate at any multiple of 200/3.

@@ -11,13 +11,13 @@ static_assert(sizeof(void *) == 4, "limitspatch only supports 32-bit x86 (absolu
 // Replaces the step read in SetPerformanceSettings. The patched instruction embeds this variable's address.
 static double g_LimitStep = 0.015;
 
-// cvtsd2ss xmm0, qword ptr [ebx+0xb0]   reads the step from the environment
-static const BYTE kOriginal[8] = { 0xF2, 0x0F, 0x5A, 0x83, 0xB0, 0x00, 0x00, 0x00 };
+// cvtsd2ss xmm0, qword ptr [esi+0xb0]   reads the step from the environment
+static const BYTE kOriginal[8] = { 0xF2, 0x0F, 0x5A, 0x86, 0xB0, 0x00, 0x00, 0x00 };
 // cvtsd2ss xmm0, qword ptr [abs32]      same length and register; the 4 address bytes follow
 static const BYTE kReplacementHead[4] = { 0xF2, 0x0F, 0x5A, 0x05 };
-// What follows must be the two multiplies: * maxAngularVelocity ([eax+0xc]) and * (pi/180) (an absolute address, which is
-// relocated at load time, so only its opcode bytes are compared).
-static const BYTE kExpectedAfter[9] = { 0xF3, 0x0F, 0x59, 0x40, 0x0C, 0xF3, 0x0F, 0x59, 0x05 };
+// What follows must be the two multiplies: * maxAngularVelocity ([eax+0xc]) and * (pi/180), which this build reaches through
+// the PIC base register ([ecx+disp32]); the displacement is not compared, only the opcode and ModRM bytes.
+static const BYTE kExpectedAfter[9] = { 0xF3, 0x0F, 0x59, 0x40, 0x0C, 0xF3, 0x0F, 0x59, 0x81 };
 
 static void HexBytes(char * out, size_t outLen, const BYTE * p, int n)
 {
@@ -55,7 +55,7 @@ AngularLimitPatch::AngularLimitPatch(void * vphysicsAnchor, float solverStep)
 		HexBytes(found, sizeof(found), pTarget, (int)(sizeof(kOriginal) + sizeof(kExpectedAfter)));
 		throw PatchException::Format(
 			"Angular limit: unexpected code at SetPerformanceSettings+0x%x (function at %p, target %p). "
-			"Expected 'cvtsd2ss xmm0,[ebx+0xb0]' then 'mulss [eax+0xc]' and 'mulss [pi/180]' (f2 0f 5a 83 b0 00 00 00 f3 0f 59 40 0c f3 0f 59 05) "
+			"Expected 'cvtsd2ss xmm0,[esi+0xb0]' then 'mulss [eax+0xc]' and 'mulss [ecx+disp32]' (f2 0f 5a 86 b0 00 00 00 f3 0f 59 40 0c f3 0f 59 81) "
 			"but found: %s. vphysics was probably updated; re-derive LIN_PerfSettings_Offset in sigs.h.",
 			funcOffset, pFunction, pTarget, found);
 	}
