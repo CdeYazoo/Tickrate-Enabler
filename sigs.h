@@ -60,15 +60,17 @@
  *   (1/PSI) * radius * (1 - cos(|w| * 0.005))
  * with the same 1/PSI read: cvtsd2ss xmm0, qword ptr [edx+0xb8]  (f2 0f 5a 82 b8 00 00 00).
  * Verified by hand against TF2 PatchVersion=11138802: entry 001081c0, instruction at 00108239 -> +0x79.
- * NEW BUILD: entry 00101950, instruction at 00101a27 -> +0xD7, and the base register changed: cvtsd2ss xmm0, [ecx+0xb8] (f2 0f 5a 81 b8 00 00 00). */
+ * NEW BUILD: entry 00101950, instruction at 00101a27 -> +0xD7, and the base register changed: cvtsd2ss xmm0, [ecx+0xb8] (f2 0f 5a 81 b8 00 00 00).
+ * LATEST BUILD: entry 00102a60, instruction at 00102b4f -> +0xEF, same bytes. */
 #define LIN_RotSpeedUncertainty_SYMBOL "_ZN17IVP_Contact_Point25get_rot_speed_uncertaintyEv"
-#define LIN_RotSpeedUncertainty_Offset 0xD7
+#define LIN_RotSpeedUncertainty_Offset 0xEF
 
 /* IVP_Impact_Solver_Long_Term::do_impact_of_two_objects() is the two-object collision entry point. It contains an inlined copy
  * of the rescue speed formula above (overlap * 1/PSI), read with: cvtsd2ss xmm2, qword ptr [eax+0xb8]  (f2 0f 5a 90 b8 00 00 00).
  * Verified by hand against TF2 PatchVersion=11138802: entry 00108ca0, instruction at 00108d8c -> +0xEC.
  * (There is also a .cold clone of this function; symbol lookup is an exact match, so it is not confused with it.)
- * NEW BUILD: entry 00102580, instruction at 00102697 -> +0x117, same bytes (f2 0f 5a 90 b8 00 00 00). */
+ * NEW BUILD: entry 00102580, instruction at 00102697 -> +0x117, same bytes (f2 0f 5a 90 b8 00 00 00).
+ * LATEST BUILD: entry 001036a0, instruction at 001037b7 -> +0x117, unchanged. */
 #define LIN_DoImpactTwoObjects_SYMBOL "_ZN27IVP_Impact_Solver_Long_Term24do_impact_of_two_objectsEP11IVP_MindistP15IVP_Real_ObjectS3_"
 #define LIN_DoImpactTwoObjects_Offset 0x117
 
@@ -81,8 +83,10 @@
  *   f3 0f 59 40 0c   mulss xmm0,[eax+0xc]       maxAngularVelocity
  *   f3 0f 59 05 ..   mulss xmm0,[pi/180]        (3C8EFA35h)
  * NEW BUILD (position-independent code): entry 00032510, instruction at 0003256e -> +0x5E, now cvtsd2ss xmm0, [esi+0xb0] (f2 0f 5a 86 b0 00 00 00),
- * followed by f3 0f 59 40 0c (mulss xmm0,[eax+0xc]) and f3 0f 59 81 <disp32> (mulss xmm0,[ecx+disp32] -> 3C8EFA35h, reached through the PIC base). */
+ * followed by f3 0f 59 40 0c (mulss xmm0,[eax+0xc]) and f3 0f 59 81 <disp32> (mulss xmm0,[ecx+disp32] -> 3C8EFA35h, reached through the PIC base).
+ * LATEST BUILD: entry 00032dd0, instruction at 00032e33 -> +0x63, now cvtsd2ss xmm0, [ebx+0xb0] (f2 0f 5a 83 b0 00 00 00).
+ * xmm1 = pi/180 * maxAngularVelocity is computed before the read, then mulss xmm0,xmm1 and the store to [edx+0x10]. */
 #define LIN_PerfSettings_SYMBOL "_ZN19CPhysicsEnvironment22SetPerformanceSettingsEPK27physics_performanceparams_t"
-#define LIN_PerfSettings_Offset 0x5E
+#define LIN_PerfSettings_Offset 0x63
 
 #endif // _SIGS_H_
