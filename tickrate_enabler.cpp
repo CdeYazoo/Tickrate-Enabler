@@ -206,7 +206,7 @@ void TF2TickRate::UnPause( void )
 //---------------------------------------------------------------------------------
 const char *TF2TickRate::GetPluginDescription( void )
 {
-	return "Tickrate_Enabler " VERSION ", ProdigySim, rm2k";
+	return "Tickrate_Enabler " VERSION ", ComradeYazoo, ProdigySim, rm2k";
 }
 
 //---------------------------------------------------------------------------------
